@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Fire Dodger - Tactical Explosions</title>
+    <style>
+        :root {
+            --primary: #ff4757;
+            --secondary: #2f3542;
+            --accent: #eccc68;
+            --bg: #0b0e14;
+            --text: #ffffff;
+            --q-white: #ffffff;
+            --q-yellow: #feca57;
+            --q-orange: #ff9f43;
+            --q-red: #ff4757;
+            --heal: #2ecc71;
+            --switch-on: #2ecc71;
+            --switch-off: #7f8c8d;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            background-color: var(--bg); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text); user-select: none;
+        }
+
+        #game-container { position: relative; width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; }
+        canvas { background-color: #050505; cursor: crosshair; display: block; }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: rgba(0, 0, 0, 0.9); z-index: 10; text-align: center;
+        }
+
+        .menu-card {
+            background: rgba(255, 255, 255, 0.07); padding: 1.5rem; border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(15px);
+            width: 90%; max-width: 500px; box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+            max-height: 85vh; overflow-y: auto;
+        }
+
+        .btn {
+            background: var(--secondary); color: white; padding: 10px 15px; border: none;
+            border-radius: 8px; font-size: 1rem; cursor: pointer; margin: 5px 0;
+            width: 100%; transition: all 0.2s; border-bottom: 4px solid rgba(0,0,0,0.3);
+            display: flex; justify-content: center; align-items: center; gap: 8px;
+        }
+        .btn:hover { background: var(--primary); transform: translateY(-2px); }
+        .btn.active { background: var(--primary); border-color: var(--accent); }
+        .btn-small { width: auto; padding: 5px 10px; font-size: 0.8rem; }
+        .btn-danger { background: #c0392b; }
+
+        textarea {
+            width: 100%; height: 120px; background: rgba(0,0,0,0.5); color: #fff;
+            border: 1px solid #444; border-radius: 8px; padding: 10px; font-family: monospace;
+            margin: 10px 0; resize: none; direction: ltr; text-align: left; box-sizing: border-box;
+        }
+
+        input[type="text"] {
+            width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #444;
+            background: rgba(0,0,0,0.5); color: #fff; margin-bottom: 10px; box-sizing: border-box;
+        }
+
+        .toggle-container {
+            display: flex; justify-content: space-between; align-items: center;
+            margin: 10px 0; padding: 10px; background: rgba(255,255,255,0.08); border-radius: 12px;
+        }
+        .switch { position: relative; display: inline-block; width: 44px; height: 22px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--switch-off); transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--switch-on); }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        .data-list { list-style: none; padding: 0; margin: 10px 0; max-height: 200px; overflow-y: auto; text-align: right; }
+        .data-item { 
+            background: rgba(255,255,255,0.05); margin-bottom: 5px; padding: 10px; 
+            border-radius: 8px; display: flex; justify-content: space-between; align-items: center;
+            border: 1px solid transparent;
+        }
+        .data-item.selected { border-color: var(--primary); background: rgba(255,71,87,0.1); }
+        
+        .history-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 10px; }
+        .history-table th, .history-table td { padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: center; }
+        .history-table th { color: var(--accent); }
+
+        #question-overlay { display: none; background: rgba(0, 0, 0, 0.3); justify-content: flex-end; padding-bottom: 50px; pointer-events: none; }
+        .question-card { background: #fff; color: #000; padding: 1.5rem; border-radius: 15px; width: 350px; box-shadow: 0 0 30px rgba(255, 255, 255, 0.2); animation: slideUp 0.3s ease-out; margin-bottom: 20px; pointer-events: auto; }
+        @keyframes slideUp { from { transform: translateY(50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .question-text { font-size: 2rem; margin-bottom: 1rem; font-weight: bold; color: var(--secondary); overflow-wrap: break-word; }
+        .options-list { display: flex; flex-direction: column; gap: 8px; }
+        .option-btn { background: var(--secondary); color: white; padding: 0.6rem 1rem; border: none; border-radius: 8px; font-size: 1.1rem; cursor: pointer; text-align: right; display: flex; justify-content: space-between; align-items: center; }
+        .timer-container { width: 100%; height: 12px; background: #eee; margin-top: 15px; border-radius: 6px; overflow: hidden; display: flex; }
+        .timer-segment { height: 100%; transition: width 0.1s linear; }
+
+        #hud { position: absolute; bottom: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; pointer-events: none; z-index: 5; opacity: 0; }
+        .hud-item { background: rgba(0, 0, 0, 0.7); padding: 8px 15px; border-radius: 10px; border-left: 4px solid var(--primary); min-width: 120px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="hud">
+        <div class="hud-item">
+            <div>الصحة: <span id="hp-text">100</span>%</div>
+            <div style="width:120px; height:8px; background:#333; border-radius:4px; margin-top:4px;"><div id="hp-fill" style="width:100%; height:100%; background:var(--primary); border-radius:4px;"></div></div>
+        </div>
+        <div class="hud-item">النتيجة: <span id="current-score">0</span></div>
+        <div class="hud-item">الأسئلة: <span id="q-stats">0/0</span></div>
+        <div class="hud-item">المستوى: <span id="difficulty-display">وسط</span></div>
+    </div>
+
+    <div id="main-menu" class="overlay">
+        <div class="menu-card">
+            <h1 style="color:var(--primary); font-size:2.2rem; margin-bottom:0.5rem;">Math Fire Dodger</h1>
+            <p id="active-bank-info" style="font-size: 0.9rem; color: var(--accent);">البنك النشط: افتراضي</p>
+            <button class="btn" onclick="startGame()">▶ بدء اللعب</button>
+            <button class="btn" onclick="openBankMenu()">📚 إدارة بنوك الأسئلة</button>
+            <button class="btn" onclick="openRankedMenu()">🏆 سجل النتائج (Ranked)</button>
+            <button class="btn" onclick="toggleSettings(true)">⚙️ الإعدادات</button>
+        </div>
+    </div>
+
+    <div id="bank-menu" class="overlay hidden">
+        <div class="menu-card" style="max-width: 550px;">
+            <h2>إدارة بنوك الأسئلة</h2>
+            <div id="bank-list-view">
+                <ul class="data-list" id="banks-display-list"></ul>
+                <button class="btn" onclick="showCreateBankForm()">➕ إنشاء بنك جديد</button>
+            </div>
+            
+            <div id="bank-edit-view" class="hidden">
+                <input type="text" id="bank-name-input" placeholder="اسم البنك (مثلاً: جدول الضرب)">
+                <textarea id="bank-raw-input" placeholder="سؤال..&#10;إجابة صحيحة..&#10;خطأ..&#10;خطأ..&#10;خطأ.."></textarea>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn" onclick="saveCurrentBank()">حفظ</button>
+                    <button class="btn btn-danger" onclick="cancelBankEdit()">إلغاء</button>
+                </div>
+            </div>
+            <button class="btn" onclick="closeBankMenu()" style="margin-top:10px; background:#444">إغلاق</button>
+        </div>
+    </div>
+
+    <div id="ranked-menu" class="overlay hidden">
+        <div class="menu-card" style="max-width: 600px;">
+            <h2>سجل النتائج (Ranked)</h2>
+            <div style="overflow-x: auto;">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>التاريخ</th>
+                            <th>النتيجة</th>
+                            <th>دقة الإجابة</th>
+                            <th>المستوى</th>
+                            <th>البنك</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ranked-history-body"></tbody>
+                </table>
+            </div>
+            <button class="btn" onclick="clearHistory()" class="btn-danger" style="margin-top:10px; font-size:0.8rem;">مسح السجل</button>
+            <button class="btn" onclick="closeRankedMenu()" style="margin-top:10px; background:#444">إغلاق</button>
+        </div>
+    </div>
+
+    <div id="settings-menu" class="overlay hidden">
+        <div class="menu-card">
+            <h2>الإعدادات</h2>
+            <div class="toggle-container">
+                <span>زمن الإجابة:</span>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <input type="range" id="q-time-range" min="3" max="15" value="5" oninput="updateTimeVal(this.value)">
+                    <span id="q-time-val">5ث</span>
+                </div>
+            </div>
+            <div class="toggle-container">
+                <span>تدرج الصعوبة مع الوقت:</span>
+                <label class="switch">
+                    <input type="checkbox" id="dynamic-difficulty-toggle" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div style="margin-bottom:10px">درجة الصعوبة الأساسية:</div>
+            <div style="display:flex; gap:5px;">
+                <button class="btn" id="diff-easy" onclick="setDifficulty('easy')">سهل</button>
+                <button class="btn active" id="diff-medium" onclick="setDifficulty('medium')">وسط</button>
+                <button class="btn" id="diff-hard" onclick="setDifficulty('hard')">صعب</button>
+            </div>
+            <button class="btn" onclick="toggleSettings(false)" style="margin-top:20px; background:#444;">رجوع</button>
+        </div>
+    </div>
+
+    <div id="question-overlay" class="overlay">
+        <div class="question-card">
+            <div class="question-text" id="q-text">?</div>
+            <div class="options-list">
+                <button class="option-btn" id="opt-0"><span class="opt-label"></span> <small>1</small></button>
+                <button class="option-btn" id="opt-1"><span class="opt-label"></span> <small>2</small></button>
+                <button class="option-btn" id="opt-2"><span class="opt-label"></span> <small>3</small></button>
+                <button class="option-btn" id="opt-3"><span class="opt-label"></span> <small>4</small></button>
+            </div>
+            <div class="timer-container">
+                <div id="t-seg-4" class="timer-segment" style="background:var(--q-white); width:25%"></div>
+                <div id="t-seg-3" class="timer-segment" style="background:var(--q-yellow); width:25%"></div>
+                <div id="t-seg-2" class="timer-segment" style="background:var(--q-orange); width:25%"></div>
+                <div id="t-seg-1" class="timer-segment" style="background:var(--q-red); width:25%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <div class="menu-card">
+            <h1 style="color:var(--primary)">انتهت اللعبة</h1>
+            <p>النتيجة النهائية: <span id="final-score">0</span></p>
+            <p>دقة الإجابة: <span id="final-q-stats">0/0</span></p>
+            <button class="btn" onclick="startGame()">إعادة</button>
+            <button class="btn" onclick="goToHome()">الرئيسية</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // --- State & Storage ---
+    let ZOOM_FACTOR = 0.7;
+    let gameState = 'MENU';
+    let score = 0, correctCount = 0;
+    let difficulty = 'medium';
+    let isDynamicDifficulty = true;
+    let totalQuestionTime = 5000;
+    let mousePos = { x: 0, y: 0 }, lockedTargetPos = { x: 0, y: 0 };
+    let keys = {}, timeSinceStart = 0, lastTime = 0, questionTimer = 0;
+
+    let banks = JSON.parse(localStorage.getItem('mfd_banks')) || [];
+    let activeBankIndex = localStorage.getItem('mfd_active_bank_idx') === null ? -1 : parseInt(localStorage.getItem('mfd_active_bank_idx'));
+    let editingBankIndex = -1;
+    let rankedHistory = JSON.parse(localStorage.getItem('mfd_history')) || [];
+
+    updateActiveBankDisplay();
+
+    function updateActiveBankDisplay() {
+        const info = document.getElementById('active-bank-info');
+        if (activeBankIndex === -1) info.innerText = "البنك النشط: افتراضي (حسابي)";
+        else info.innerText = "البنك النشط: " + (banks[activeBankIndex]?.name || "غير معروف");
+    }
+
+    // --- UI Controls ---
+    function openBankMenu() { document.getElementById('bank-menu').classList.remove('hidden'); renderBanksList(); }
+    function closeBankMenu() { document.getElementById('bank-menu').classList.add('hidden'); }
+    function renderBanksList() {
+        const list = document.getElementById('banks-display-list');
+        list.innerHTML = `<li class="data-item ${activeBankIndex === -1 ? 'selected' : ''}" onclick="selectBank(-1)"><span>البنك الافتراضي</span><span>✅</span></li>`;
+        banks.forEach((bank, idx) => {
+            const li = document.createElement('li');
+            li.className = `data-item ${activeBankIndex === idx ? 'selected' : ''}`;
+            li.innerHTML = `<div onclick="selectBank(${idx})" style="flex-grow:1; cursor:pointer;"><strong>${bank.name}</strong> (${bank.questions.length})</div><div style="display:flex; gap:5px;"><button class="btn btn-small" onclick="editBank(${idx}); event.stopPropagation();">📝</button><button class="btn btn-small btn-danger" onclick="deleteBank(${idx}); event.stopPropagation();">🗑️</button></div>`;
+            list.appendChild(li);
+        });
+    }
+    function selectBank(idx) { activeBankIndex = idx; localStorage.setItem('mfd_active_bank_idx', idx); updateActiveBankDisplay(); renderBanksList(); }
+    function showCreateBankForm() { editingBankIndex = -1; document.getElementById('bank-name-input').value = ""; document.getElementById('bank-raw-input').value = ""; document.getElementById('bank-list-view').classList.add('hidden'); document.getElementById('bank-edit-view').classList.remove('hidden'); }
+    function editBank(idx) { editingBankIndex = idx; const bank = banks[idx]; document.getElementById('bank-name-input').value = bank.name; document.getElementById('bank-raw-input').value = bank.raw; document.getElementById('bank-list-view').classList.add('hidden'); document.getElementById('bank-edit-view').classList.remove('hidden'); }
+    function cancelBankEdit() { document.getElementById('bank-list-view').classList.remove('hidden'); document.getElementById('bank-edit-view').classList.add('hidden'); }
+    function saveCurrentBank() {
+        const name = document.getElementById('bank-name-input').value.trim() || "بنك بدون اسم";
+        const raw = document.getElementById('bank-raw-input').value.trim();
+        const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+        const parsedQuestions = [];
+        for (let i = 0; i < lines.length; i += 5) { if (lines[i+4]) parsedQuestions.push({ q: lines[i], correct: lines[i+1], wrong: [lines[i+2], lines[i+3], lines[i+4]] }); }
+        if (parsedQuestions.length === 0) { alert("تنسيق غير صحيح"); return; }
+        const bankObj = { name, raw, questions: parsedQuestions };
+        if (editingBankIndex === -1) banks.push(bankObj); else banks[editingBankIndex] = bankObj;
+        localStorage.setItem('mfd_banks', JSON.stringify(banks)); cancelBankEdit(); renderBanksList();
+    }
+    function deleteBank(idx) { if (!confirm("حذف؟")) return; banks.splice(idx, 1); if (activeBankIndex === idx) activeBankIndex = -1; else if (activeBankIndex > idx) activeBankIndex--; localStorage.setItem('mfd_banks', JSON.stringify(banks)); renderBanksList(); updateActiveBankDisplay(); }
+    function openRankedMenu() {
+        document.getElementById('ranked-menu').classList.remove('hidden');
+        const body = document.getElementById('ranked-history-body'); body.innerHTML = "";
+        rankedHistory.slice().reverse().forEach(entry => { body.innerHTML += `<tr><td>${entry.date}</td><td>${entry.score}</td><td>${entry.accuracy}</td><td>${entry.diff}</td><td>${entry.bank}</td></tr>`; });
+    }
+    function closeRankedMenu() { document.getElementById('ranked-menu').classList.add('hidden'); }
+    function clearHistory() { if(confirm("حذف؟")) { rankedHistory = []; localStorage.removeItem('mfd_history'); openRankedMenu(); } }
+    function saveGameToHistory() {
+        const bankName = activeBankIndex === -1 ? "افتراضي" : (banks[activeBankIndex]?.name || "مخصص");
+        const totalInBank = activeBankIndex === -1 ? "∞" : banks[activeBankIndex].questions.length;
+        rankedHistory.push({ date: new Date().toLocaleDateString('ar-EG'), score: Math.floor(score), accuracy: `${correctCount}/${totalInBank}`, diff: difficulty, bank: bankName });
+        if (rankedHistory.length > 50) rankedHistory.shift();
+        localStorage.setItem('mfd_history', JSON.stringify(rankedHistory));
+    }
+
+    // --- Audio ---
+    let audioCtx = null;
+    function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    function playSfx(type) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+        switch(type) {
+            case 'warmup': osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, now); osc.frequency.linearRampToValueAtTime(800, now + (totalQuestionTime/1000)); gain.gain.setValueAtTime(0.05, now); osc.start(); osc.stop(now + (totalQuestionTime/1000)); return { osc, gain };
+            case 'shout': osc.type = 'sine'; osc.frequency.setValueAtTime(880, now); osc.frequency.exponentialRampToValueAtTime(110, now + 0.3); gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.3); osc.start(); osc.stop(now + 0.3); break;
+            case 'fail': osc.type = 'square'; osc.frequency.setValueAtTime(150, now); osc.frequency.setValueAtTime(80, now + 0.2); gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.4); osc.start(); osc.stop(now + 0.4); break;
+            case 'hit': osc.type = 'triangle'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(10, now + 0.2); gain.gain.setValueAtTime(0.3, now); gain.gain.linearRampToValueAtTime(0, now + 0.2); osc.start(); osc.stop(now + 0.2); break;
+            case 'heal': osc.type = 'sine'; osc.frequency.setValueAtTime(440, now); osc.frequency.linearRampToValueAtTime(880, now + 0.2); gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.3); osc.start(); osc.stop(now + 0.3); break;
+            case 'explode': osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.exponentialRampToValueAtTime(10, now + 0.5); gain.gain.setValueAtTime(0.4, now); gain.gain.linearRampToValueAtTime(0, now + 0.5); osc.start(); osc.stop(now + 0.5); break;
+        }
+    }
+    let activeWarmupSound = null;
+
+    class Player {
+        constructor() { this.x = (canvas.width / ZOOM_FACTOR) / 2; this.y = (canvas.height / ZOOM_FACTOR) / 2; this.radius = 15; this.speed = 6; this.hp = 100; this.invincible = 0; }
+        update(dt) {
+            if (this.invincible > 0) this.invincible -= dt;
+            let dx = 0, dy = 0;
+            if (keys['KeyW']) dy -= 1; if (keys['KeyS']) dy += 1;
+            if (keys['KeyA']) dx -= 1; if (keys['KeyD']) dx += 1;
+            if (dx !== 0 || dy !== 0) { const mag = Math.sqrt(dx*dx + dy*dy); this.x += (dx/mag) * this.speed; this.y += (dy/mag) * this.speed; }
+            const w = canvas.width/ZOOM_FACTOR, h = canvas.height/ZOOM_FACTOR;
+            this.x = Math.max(this.radius, Math.min(w - this.radius, this.x)); this.y = Math.max(this.radius, Math.min(h - this.radius, this.y));
+        }
+        draw() {
+            ctx.save(); const target = (gameState === 'ANSWERING') ? lockedTargetPos : mousePos;
+            const angle = Math.atan2((target.y/ZOOM_FACTOR)-this.y, (target.x/ZOOM_FACTOR)-this.x);
+            if (this.invincible > 0 && Math.floor(Date.now() / 100) % 2 === 0) ctx.globalAlpha = 0.5;
+            if (gameState === 'ANSWERING') {
+                const p = questionTimer / totalQuestionTime;
+                let color = p > 0.75 ? "white" : p > 0.5 ? "yellow" : p > 0.25 ? "orange" : "#ff4757";
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius + (p > 0.75 ? (Math.sin(Date.now()/50)*15+50) : (1-p)*30), 0, Math.PI*2);
+                ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+            }
+            ctx.beginPath(); ctx.strokeStyle = 'white'; ctx.lineWidth = 3;
+            ctx.moveTo(this.x, this.y); ctx.lineTo(this.x+Math.cos(angle)*30, this.y+Math.sin(angle)*30); ctx.stroke();
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+            ctx.fillStyle = this.invincible > 0 ? '#ff9f43' : '#54a0ff'; ctx.fill(); ctx.stroke(); ctx.restore();
+        }
+    }
+
+    class Enemy {
+        constructor() {
+            const mult = difficulty === 'easy' ? 0.7 : difficulty === 'hard' ? 1.5 : 1;
+            const timeBonus = isDynamicDifficulty ? (timeSinceStart/60000) : 0;
+            const types = ['NORMAL', 'FAST', 'TANK', 'SCOUT'];
+            this.type = types[Math.floor(Math.random()*types.length)];
+            
+            this.state = 'MOVING';
+            this.timer = 0;
+            this.isExploding = false;
+            this.explosionRange = 100;
+            
+            switch(this.type) {
+                case 'NORMAL': this.radius = 20; this.speed = (1.5 + timeBonus) * mult; this.color = '#ee5253'; this.shape = 'circle'; break;
+                case 'FAST': this.radius = 12; this.speed = (1.8 + timeBonus) * mult; this.color = '#feca57'; this.shape = 'triangle'; break;
+                case 'TANK': this.radius = 35; this.speed = (0.8 + timeBonus) * mult; this.color = '#5f27cd'; this.shape = 'square'; break;
+                case 'SCOUT': this.radius = 15; this.speed = (2.5 + timeBonus) * mult; this.color = '#00d2d3'; this.shape = 'diamond'; break;
+            }
+            const w = canvas.width/ZOOM_FACTOR, h = canvas.height/ZOOM_FACTOR;
+            const side = Math.floor(Math.random()*4);
+            if(side===0){this.x=Math.random()*w;this.y=-50}else if(side===1){this.x=w+50;this.y=Math.random()*h}
+            else if(side===2){this.x=Math.random()*w;this.y=h+50}else{this.x=-50;this.y=Math.random()*h}
+        }
+        update(player, dt) {
+            if (this.isExploding) {
+                this.timer -= dt;
+                if (this.timer <= 0) {
+                    const dist = Math.hypot(player.x - this.x, player.y - this.y);
+                    if (dist < this.explosionRange && player.invincible <= 0) {
+                        player.hp -= 40; player.invincible = 1000; playSfx('hit');
+                    }
+                    playSfx('explode');
+                    return 'DESTROY';
+                }
+                return 'CONTINUE';
+            }
+
+            const dx = player.x-this.x, dy = player.y-this.y, mag = Math.sqrt(dx*dx+dy*dy);
+            
+            // Suicide Logic for Normal (Red) Enemy
+            if (this.type === 'NORMAL' && mag < 120 && this.state !== 'PRIMED') {
+                this.state = 'PRIMED';
+                this.isExploding = true;
+                this.timer = 1000; // 1 second countdown
+                return 'CONTINUE';
+            }
+
+            if (this.type === 'FAST') {
+                this.timer -= dt;
+                if (this.state === 'MOVING') {
+                    this.x += (dx/mag)*this.speed; this.y += (dy/mag)*this.speed;
+                    if (Math.random() < 0.01) { this.state = 'CHARGING'; this.timer = 800; }
+                } else if (this.state === 'CHARGING') {
+                    if (this.timer <= 0) { this.state = 'DASHING'; this.timer = 400; this.dashDir = { x: dx/mag, y: dy/mag }; }
+                } else if (this.state === 'DASHING') {
+                    this.x += this.dashDir.x * this.speed * 5; this.y += this.dashDir.y * this.speed * 5;
+                    if (this.timer <= 0) this.state = 'MOVING';
+                }
+            } else {
+                this.x += (dx/mag)*this.speed; this.y += (dy/mag)*this.speed;
+            }
+
+            if(Math.hypot(player.x-this.x, player.y-this.y) < this.radius+player.radius && player.invincible <= 0) { 
+                player.hp -= (this.type === 'TANK' ? 30 : this.type === 'SCOUT' ? 10 : 15); player.invincible = 1000; playSfx('hit'); return 'DESTROY'; 
+            }
+            return 'CONTINUE';
+        }
+        draw() {
+            ctx.save(); 
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = (this.type === 'TANK' ? 25 : 15); 
+            ctx.shadowColor = this.color;
+            
+            if (this.isExploding) {
+                const flash = Math.floor(Date.now() / 100) % 2 === 0;
+                ctx.fillStyle = flash ? 'white' : this.color;
+                ctx.shadowBlur = 40;
+                // Draw range indicator
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.explosionRange, 0, Math.PI*2);
+                ctx.strokeStyle = this.color; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+            }
+
+            if (this.state === 'CHARGING') {
+                ctx.shadowBlur = 30 + Math.sin(Date.now()/50)*10;
+                ctx.strokeStyle = 'white'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI*2); ctx.stroke();
+            }
+
+            ctx.beginPath();
+            if(this.shape === 'circle') ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+            else if(this.shape === 'triangle') { 
+                const angle = Math.atan2(player.y - this.y, player.x - this.x) + Math.PI/2;
+                ctx.translate(this.x, this.y); ctx.rotate(angle);
+                ctx.moveTo(0, -this.radius); ctx.lineTo(this.radius, this.radius); ctx.lineTo(-this.radius, this.radius);
+                ctx.closePath();
+            }
+            else if(this.shape === 'square') { ctx.rect(this.x - this.radius, this.y - this.radius, this.radius*2, this.radius*2); }
+            else if(this.shape === 'diamond') {
+                ctx.translate(this.x, this.y);
+                ctx.moveTo(0, -this.radius * 1.5); ctx.lineTo(this.radius, 0); ctx.lineTo(0, this.radius * 1.5); ctx.lineTo(-this.radius, 0);
+                ctx.closePath();
+            }
+            ctx.fill(); ctx.restore();
+        }
+    }
+
+    class Projectile {
+        constructor(x, y, tx, ty, power, color) {
+            this.x = x; this.y = y; const angle = Math.atan2(ty-y, tx-x);
+            this.vx = Math.cos(angle)*18; this.vy = Math.sin(angle)*18;
+            this.color = color; this.radius = 6; 
+            this.power = power; this.life = 2500;
+            this.isExploding = false; this.explosionRadius = 0;
+            
+            if (power > 0.75) { this.maxExplosionRadius = 350; this.isSniper = false; }
+            else if (power > 0.5) { this.maxExplosionRadius = 180; this.isSniper = false; }
+            else if (power > 0.25) { this.maxExplosionRadius = 80; this.isSniper = false; }
+            else { this.maxExplosionRadius = 0; this.isSniper = true; }
+        }
+        update(dt) {
+            if (!this.isExploding) {
+                this.x += this.vx; this.y += this.vy; this.life -= dt;
+                return this.life <= 0;
+            } else {
+                this.explosionRadius += (this.maxExplosionRadius - this.explosionRadius) * 0.15;
+                if (this.explosionRadius >= this.maxExplosionRadius * 0.95 || this.isSniper) return true; 
+            }
+            return false;
+        }
+        draw() {
+            ctx.save();
+            if (!this.isExploding) {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = this.color; ctx.shadowBlur = 10; ctx.shadowColor = this.color;
+                ctx.fill();
+            } else if (!this.isSniper) {
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.explosionRadius, 0, Math.PI*2);
+                ctx.strokeStyle = this.color; ctx.lineWidth = 10 * (1 - this.explosionRadius/this.maxExplosionRadius);
+                ctx.globalAlpha = 1 - (this.explosionRadius/this.maxExplosionRadius);
+                ctx.stroke();
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.explosionRadius * 0.5, 0, Math.PI*2);
+                ctx.fillStyle = 'white'; ctx.globalAlpha *= 0.3; ctx.fill();
+            }
+            ctx.restore();
+        }
+        explode(enemies) {
+            this.isExploding = true; this.vx = 0; this.vy = 0;
+            if (!this.isSniper) {
+                for(let i = enemies.length - 1; i >= 0; i--) {
+                    const dist = Math.hypot(this.x - enemies[i].x, this.y - enemies[i].y);
+                    if (dist <= this.maxExplosionRadius + enemies[i].radius) {
+                        enemies.splice(i, 1); score += 5;
+                    }
+                }
+            }
+        }
+    }
+
+    class Medkit {
+        constructor() { const w = canvas.width/ZOOM_FACTOR, h = canvas.height/ZOOM_FACTOR; this.x = 50 + Math.random()*(w-100); this.y = 50 + Math.random()*(h-100); this.radius = 20; }
+        update(player) { if(Math.hypot(player.x-this.x, player.y-this.y) < player.radius+this.radius) { player.hp = 100; playSfx('heal'); return true; } return false; }
+        draw() { ctx.save(); ctx.shadowBlur=15; ctx.shadowColor='#2ecc71'; ctx.fillStyle = '#2ecc71'; ctx.fillRect(this.x-15, this.y-15, 30, 30); ctx.fillStyle='white'; ctx.fillRect(this.x-10, this.y-2, 20, 4); ctx.fillRect(this.x-2, this.y-10, 4, 20); ctx.restore(); }
+    }
+
+    let player, enemies, projectiles, medkits, enemySpawnTimer, medkitSpawnTimer;
+
+    function updateTimeVal(v) { totalQuestionTime = v * 1000; document.getElementById('q-time-val').innerText = v + "ث"; }
+    function toggleSettings(show) { document.getElementById('settings-menu').classList.toggle('hidden', !show); }
+    function setDifficulty(lvl) {
+        difficulty = lvl; document.querySelectorAll('#settings-menu .btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('diff-' + lvl).classList.add('active');
+        document.getElementById('difficulty-display').innerText = lvl === 'easy' ? 'سهل' : lvl === 'hard' ? 'صعب' : 'وسط';
+    }
+
+    function startGame() {
+        initAudio(); document.getElementById('main-menu').classList.add('hidden'); document.getElementById('game-over-screen').classList.add('hidden');
+        document.getElementById('hud').style.opacity = '1'; isDynamicDifficulty = document.getElementById('dynamic-difficulty-toggle').checked;
+        player = new Player(); enemies = []; projectiles = []; medkits = []; score = 0; correctCount = 0; timeSinceStart = 0; enemySpawnTimer = 0; medkitSpawnTimer = 20000; gameState = 'RUNNING'; updateStatsUI();
+    }
+
+    function goToHome() {
+        gameState = 'MENU';
+        document.getElementById('game-over-screen').classList.add('hidden');
+        document.getElementById('main-menu').classList.remove('hidden');
+        document.getElementById('hud').style.opacity = '0';
+    }
+
+    function generateQuestion() {
+        if (activeBankIndex !== -1 && banks[activeBankIndex]) {
+            const bank = banks[activeBankIndex]; const item = bank.questions[Math.floor(Math.random()*bank.questions.length)];
+            const options = [{text: item.correct, isCorrect: true}]; item.wrong.forEach(w => options.push({text: w, isCorrect: false}));
+            return { text: item.q, options: options.sort(() => Math.random() - 0.5) };
+        }
+        let max = difficulty === 'easy' ? 10 : difficulty === 'hard' ? 40 : 20; const a = Math.floor(Math.random()*max), b = Math.floor(Math.random()*max);
+        const ans = a + b; let opts = [{text: ans.toString(), isCorrect: true}];
+        while(opts.length < 4) { let f = (ans + Math.floor(Math.random()*10)-5).toString(); if(!opts.some(o => o.text === f)) opts.push({text: f, isCorrect: false}); }
+        return { text: `${a} + ${b}`, options: opts.sort(() => Math.random() - 0.5) };
+    }
+
+    function updateStatsUI() { const totalInBank = activeBankIndex === -1 ? "∞" : banks[activeBankIndex].questions.length; document.getElementById('q-stats').innerText = `${correctCount}/${totalInBank}`; }
+
+    function showQuestion() {
+        if (gameState !== 'RUNNING') return;
+        lockedTargetPos = { x: mousePos.x, y: mousePos.y };
+        gameState = 'ANSWERING'; currentQuestion = generateQuestion(); questionTimer = totalQuestionTime; activeWarmupSound = playSfx('warmup');
+        document.getElementById('q-text').innerText = currentQuestion.text;
+        currentQuestion.options.forEach((o, i) => document.getElementById(`opt-${i}`).querySelector('.opt-label').innerText = o.text);
+        document.getElementById('question-overlay').style.display = 'flex';
+    }
+
+    function handleAnswer(idx) {
+        if (gameState !== 'ANSWERING') return;
+        if (activeWarmupSound) { try { activeWarmupSound.osc.stop(); } catch(e){} activeWarmupSound = null; }
+        const option = currentQuestion.options[idx];
+        if (option.isCorrect) {
+            correctCount++; 
+            const p = questionTimer / totalQuestionTime; 
+            let pColor = p > 0.75 ? 'white' : p > 0.5 ? '#feca57' : p > 0.25 ? '#ff9f43' : '#ff4757';
+            projectiles.push(new Projectile(player.x, player.y, lockedTargetPos.x/ZOOM_FACTOR, lockedTargetPos.y/ZOOM_FACTOR, p, pColor));
+            playSfx('shout'); score += Math.floor(100 * p);
+        } else { playSfx('fail'); }
+        updateStatsUI(); closeQuestion();
+    }
+
+    function closeQuestion() { if (activeWarmupSound) { try { activeWarmupSound.osc.stop(); } catch(e){} activeWarmupSound = null; } document.getElementById('question-overlay').style.display = 'none'; gameState = 'RUNNING'; }
+
+    function update(time) {
+        const dt = time - lastTime; lastTime = time;
+        if (gameState === 'RUNNING') {
+            timeSinceStart += dt; player.update(dt);
+            enemySpawnTimer -= dt;
+            if (enemySpawnTimer <= 0) { enemies.push(new Enemy()); let base = difficulty === 'easy' ? 1500 : difficulty === 'hard' ? 700 : 1100; enemySpawnTimer = Math.max(250, base - (isDynamicDifficulty ? timeSinceStart/120 : 0)); }
+            medkitSpawnTimer -= dt;
+            if (medkitSpawnTimer <= 0) { medkits.push(new Medkit()); medkitSpawnTimer = 30000; }
+            for(let i=medkits.length-1; i>=0; i--) if(medkits[i].update(player)) medkits.splice(i,1);
+            for(let i=enemies.length-1; i>=0; i--) {
+                const res = enemies[i].update(player, dt);
+                if (res === 'DESTROY') { enemies.splice(i, 1); if (player.hp <= 0) endGame(); }
+            }
+            for(let i=projectiles.length-1; i>=0; i--) {
+                const p = projectiles[i];
+                if (p.update(dt)) { projectiles.splice(i,1); continue; }
+                if (!p.isExploding) {
+                    for(let j=enemies.length-1; j>=0; j--) {
+                        if(Math.hypot(p.x-enemies[j].x, p.y-enemies[j].y) < p.radius+enemies[j].radius) {
+                            if (p.isSniper) { enemies.splice(j,1); p.explode(enemies); } else { p.explode(enemies); }
+                            break; 
+                        }
+                    }
+                }
+            }
+            document.getElementById('hp-fill').style.width = player.hp + '%'; document.getElementById('hp-text').innerText = Math.max(0, Math.floor(player.hp)); document.getElementById('current-score').innerText = Math.floor(score);
+        } else if (gameState === 'ANSWERING') {
+            questionTimer -= dt; const p = questionTimer/totalQuestionTime;
+            for(let i=1; i<=4; i++) { const segFill = Math.max(0, Math.min(0.25, p - (i-1)*0.25)) * 4; document.getElementById(`t-seg-${i}`).style.width = (segFill * 25) + "%"; }
+            if (questionTimer <= 0) { playSfx('fail'); closeQuestion(); }
+        }
+        render(); requestAnimationFrame(update);
+    }
+
+    function render() {
+        ctx.clearRect(0,0,canvas.width,canvas.height); ctx.save(); ctx.scale(ZOOM_FACTOR, ZOOM_FACTOR);
+        if(gameState === 'RUNNING' || gameState === 'ANSWERING' || gameState === 'GAMEOVER') {
+            medkits.forEach(m => m.draw());
+            enemies.forEach(e => e.draw());
+            projectiles.forEach(p => p.draw());
+            player.draw();
+        }
+        ctx.restore();
+    }
+
+    function endGame() { gameState = 'GAMEOVER'; saveGameToHistory(); document.getElementById('final-score').innerText = Math.floor(score); const totalInBank = activeBankIndex === -1 ? "∞" : banks[activeBankIndex].questions.length; document.getElementById('final-q-stats').innerText = `${correctCount}/${totalInBank}`; document.getElementById('game-over-screen').classList.remove('hidden'); }
+
+    window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; });
+    window.addEventListener('keydown', (e) => { keys[e.code] = true; if(e.code === 'Space' && gameState === 'RUNNING') showQuestion(); if(gameState === 'ANSWERING' && ['Digit1','Digit2','Digit3','Digit4'].includes(e.code)) handleAnswer(parseInt(e.code[5])-1); });
+    window.addEventListener('keyup', (e) => keys[e.code] = false);
+    window.addEventListener('mousemove', (e) => { mousePos.x = e.clientX; mousePos.y = e.clientY; });
+    for(let i=0; i<4; i++) document.getElementById(`opt-${i}`).addEventListener('click', () => handleAnswer(i));
+
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    requestAnimationFrame(update);
+</script>
+</body>
+</html>
